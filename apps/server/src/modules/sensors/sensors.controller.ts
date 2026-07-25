@@ -45,6 +45,13 @@ export class SensorsController {
     return this.sensorsService.updateConfig(deviceId, dto, { orgId: user.orgId, propertyIds: this.pmScope(user) });
   }
 
+  @Roles(...ADMIN_PM_ROLES)
+  @UseGuards(JwtAuthGuard)
+  @Post('restrooms/:restroomId/register')
+  registerForRestroom(@CurrentUser() user: any, @Param('restroomId') restroomId: string) {
+    return this.sensorsService.registerForRestroom(restroomId, { orgId: user.orgId, propertyIds: this.pmScope(user) });
+  }
+
   @UseGuards(JwtAuthGuard)
   @Get('restrooms/:restroomId/summary')
   restroomSummary(@CurrentUser() user: any, @Param('restroomId') restroomId: string) {

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EventsGateway } from '../events/events.gateway';
 
@@ -47,6 +47,50 @@ export class SensorsService {
       }
     }
     throw new NotFoundException('Device not registered');
+  }
+
+  /**
+   * Flash-page helper: give a restroom a SHORT, easy-to-type sensor code instead
+   * of the long self-registering SENS-<restroomId>. One radar per restroom — if
+   * the restroom already has a sensor, its existing code is returned; otherwise
+   * a short code (e.g. SN-A3F9) is minted and the device is pre-registered, so
+   * the radar resolves it on first report.
+   */
+  async registerForRestroom(restroomId: string, scope: { orgId: string; propertyIds?: string[] }): Promise<{ deviceCode: string }> {
+    const restroom = await this.prisma.restroom.findFirst({
+      where: {
+        id: restroomId,
+        floor: { building: { orgId: scope.orgId, ...(scope.propertyIds ? { propertyId: { in: scope.propertyIds } } : {}) } },
+      },
+      select: { id: true },
+    });
+    if (!restroom) throw new NotFoundException('Restroom not found');
+
+    const existing = await this.prisma.device.findFirst({
+      where: { restroomId, type: 'SENSOR' },
+      select: { deviceCode: true },
+    });
+    if (existing) return { deviceCode: existing.deviceCode };
+
+    const deviceCode = await this.mintSensorCode();
+    await this.prisma.device.create({ data: { deviceCode, restroomId, type: 'SENSOR' } });
+    return { deviceCode };
+  }
+
+  /** Short, unambiguous, human-typable code: SN-XXXX (drops 0/O/1/I/L). */
+  private async mintSensorCode(): Promise<string> {
+    const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    for (let attempt = 0; attempt < 25; attempt++) {
+      let suffix = '';
+      for (let i = 0; i < 4; i++) suffix += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+      const code = `SN-${suffix}`;
+      const [clash, blocked] = await Promise.all([
+        this.prisma.device.findUnique({ where: { deviceCode: code }, select: { id: true } }),
+        this.prisma.blockedDeviceCode.findUnique({ where: { deviceCode: code }, select: { deviceCode: true } }),
+      ]);
+      if (!clash && !blocked) return code;
+    }
+    throw new ConflictException('Could not allocate a sensor code — please try again');
   }
 
   async report(deviceCode: string, dto: SensorReportDto) {
