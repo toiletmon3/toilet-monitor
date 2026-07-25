@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import api from '../../../lib/api';
 import 'esp-web-tools/dist/web/install-button.js';
 
@@ -41,7 +41,14 @@ export default function FlashSensorPage() {
     return list;
   }, [structure]);
 
-  const deviceCode = restroomId ? `SENS-${restroomId}` : '';
+  // Short, easy-to-type sensor code (e.g. SN-A3F9). Minted + pre-registered on
+  // demand so we don't create phantom sensors just from browsing the dropdown.
+  const [deviceCode, setDeviceCode] = useState('');
+  useEffect(() => { setDeviceCode(''); }, [restroomId]);
+  const codeMut = useMutation({
+    mutationFn: async () => (await api.post(`/sensors/restrooms/${restroomId}/register`)).data as { deviceCode: string },
+    onSuccess: (d) => setDeviceCode(d.deviceCode),
+  });
 
   // Live check: has the sensor started reporting?
   const { data: summary } = useQuery({
@@ -96,9 +103,22 @@ export default function FlashSensorPage() {
             </select>
           )}
 
+          {restroomId && !deviceCode && (
+            <button
+              onClick={() => codeMut.mutate()}
+              disabled={codeMut.isPending}
+              className="rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-40 px-4 py-2 font-semibold"
+            >
+              {codeMut.isPending ? 'יוצר קוד…' : '🔑 קבל קוד לחיישן'}
+            </button>
+          )}
+          {codeMut.isError && (
+            <p className="text-sm text-red-400">שגיאה ביצירת הקוד — נסה שוב.</p>
+          )}
+
           {deviceCode && (
             <div className="flex items-center gap-3 bg-slate-800 rounded-lg p-3">
-              <code className="flex-1 text-sky-300 break-all text-sm">{deviceCode}</code>
+              <code className="flex-1 text-sky-300 text-2xl font-bold tracking-widest">{deviceCode}</code>
               <button
                 onClick={copyCode}
                 className="shrink-0 rounded-lg bg-sky-600 hover:bg-sky-500 px-4 py-2 font-semibold"
@@ -108,7 +128,7 @@ export default function FlashSensorPage() {
             </div>
           )}
           <p className="text-sm text-slate-400">
-            את הקוד הזה מדביקים בהמשך בפורטל ההגדרה של החיישן (שלב 3).
+            קוד קצר וקבוע לחדר הזה — מדביקים אותו בהמשך בפורטל ההגדרה של החיישן (שלב 3).
           </p>
         </section>
 
