@@ -33,6 +33,16 @@ export default function KioskDispatcher() {
   const { deviceCode } = useParams<{ deviceCode: string }>();
   const [theme, setTheme] = useState<string | null>(null);
 
+  // Ask the OS to never evict this origin's storage. A wall tablet can sit
+  // offline for days, and everything that keeps it alive through that — the
+  // precached app shell, the IndexedDB report queue, the roster/config caches —
+  // is evictable "best effort" storage until persistence is granted. Fire and
+  // forget: WebView either grants it silently or ignores it, and there is no
+  // user-facing prompt on a kiosk either way.
+  useEffect(() => {
+    navigator.storage?.persist?.().catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (!deviceCode) {
       setTheme('default');
