@@ -154,6 +154,14 @@ scripts/{deploy.sh,server-setup.sh,nginx-watchdog.sh}
 .husky/                — pre-push: tsc --noEmit (server) + tsc -b (web)
 ```
 
+### Sensor hardware decisions
+- Current production sensor: ESP32 + **HLK-LD2450** mmWave radar → `POST /api/sensors/:deviceCode/report`
+- **Aqara migration is under evaluation** — decision, risks and rollout plan in
+  `docs/AQARA_P1_INTEGRATION.md`. Read it before touching sensor ingest.
+  Headline: chose Aqara Hub-per-floor + cloud webhook (no on-site Pi), blocked on
+  Aqara Open API approval; the P1 is **PIR, not radar** — it misses a motionless
+  person, so it is unsuitable for per-stall occupancy.
+
 ### Branches & remote
 - `origin` = `https://github.com/toiletmon3/toilet-monitor.git` (company)
 - Personal `OriAha/toilet-monitor` is archived (read-only backup)
